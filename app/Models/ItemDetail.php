@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-
+//Attributes
 class ItemDetail extends Model
 {
     protected $table = 'item_details';
