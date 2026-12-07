@@ -369,8 +369,12 @@
             <div class="form-group">
                 <label for="invoice_num">Invoice Number <span style="color:var(--error-red);">*</span></label>
                 <input type="text" id="invoice_num" name="invoice_num"
-                       placeholder="e.g. INV-2026-001" required
-                       oninput="logAudit('INPUT','Typing invoice number')">
+                       placeholder="e.g. INV-2026-001"
+                       pattern="INV-2026-\d+"
+                       autocomplete="off"
+                       required
+                       oninput="validateInvoiceNum(this); logAudit('INPUT','Typing invoice number')">
+                <span class="input-hint" id="inv-num-error" style="display:none; color:var(--error-red); font-weight:600;"></span>
             </div>
 
             {{-- Custom Invoice Line Items Work Space (Always Displayed) --}}
@@ -714,6 +718,33 @@
     }
 
     // ─── AJAX Invoice Submission Handler ──────────────────────────────────────
+    function validateInvoiceNum(input) {
+        const val = input.value.trim();
+        const pattern = /^INV-2026-\d+$/;
+        const errorEl = document.getElementById('inv-num-error');
+        const hintEl  = document.getElementById('inv-num-hint');
+
+        if (val === '') {
+            input.style.borderColor = '';
+            if (errorEl) errorEl.style.display = 'none';
+            if (hintEl)  hintEl.style.display   = 'block';
+            return;
+        }
+
+        if (!pattern.test(val)) {
+            input.style.borderColor = 'var(--error-red)';
+            if (errorEl) {
+                errorEl.textContent    = 'Must start with INV-2026- followed by digits only (e.g. INV-2026-001).';
+                errorEl.style.display  = 'block';
+            }
+            if (hintEl) hintEl.style.display = 'none';
+        } else {
+            input.style.borderColor = 'var(--success-green)';
+            if (errorEl) errorEl.style.display = 'none';
+            if (hintEl)  hintEl.style.display  = 'block';
+        }
+    }
+
     function handleInvoiceSubmission(event) {
         event.preventDefault();
 
@@ -726,10 +757,26 @@
         const creditNote = creditNoteEl ? parseFloat(creditNoteEl.value) || 0 : 0;
         const discountReason = discountReasonEl ? discountReasonEl.value.trim() : '';
 
-        if (!invNum) { 
-            alert('Please enter an Invoice Number.'); 
-            return; 
+        const invNumInput = document.getElementById('invoice_num');
+        const invNumError = document.getElementById('inv-num-error');
+
+        if (!invNum) {
+            if (invNumInput) invNumInput.style.borderColor = 'var(--error-red)';
+            if (invNumError) { invNumError.textContent = 'Invoice number is required.'; invNumError.style.display = 'block'; }
+            if (invNumInput) invNumInput.focus();
+            return;
         }
+
+        const invNumPattern = /^INV-2026-\d+$/;
+        if (!invNumPattern.test(invNum)) {
+            if (invNumInput) invNumInput.style.borderColor = 'var(--error-red)';
+            if (invNumError) { invNumError.textContent = 'Invalid format. Must start with INV-2026- followed by a number (e.g. INV-2026-001).'; invNumError.style.display = 'block'; }
+            if (invNumInput) invNumInput.focus();
+            return;
+        }
+
+        if (invNumInput) invNumInput.style.borderColor = '';
+        if (invNumError) invNumError.style.display = 'none';
 
         if (creditNote > 0 && !discountReason) {
             if (discountReasonEl) {
