@@ -148,11 +148,11 @@ date_default_timezone_set('Asia/Kuala_Lumpur');
             abort(404, 'File content is empty or not found');
         }
 
-       if (is_resource($content)) {
-    $resource = $content;
-    $content = stream_get_contents($resource);
-    fclose($resource); // ✅ Correctly closes the resource stream
-}
+        if (is_resource($content)) {
+            $resource = $content;
+            $content = stream_get_contents($resource);
+            fclose($resource);
+        }
 
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $mimeType = $finfo->buffer($content) ?: 'application/octet-stream';
