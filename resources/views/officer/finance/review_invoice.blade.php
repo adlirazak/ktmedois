@@ -1,0 +1,216 @@
+@extends('layouts.officer')
+
+@section('title', 'Invoice Management')
+
+@section('content')
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Finance - Invoices</title>
+    <style>
+        :root { --primary-blue: #003399; --accent-yellow: #FFCC00; --white: #ffffff; --light-gray: #f4f7f6; --text-dark: #333; --border-color: #ddd; --error-red: #d32f2f; --success-green: #2e7d32; --warning-orange: #ff9800; }
+        * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; }
+        body { background-color: var(--light-gray); color: var(--text-dark); min-height: 100vh; }
+        header { background-color: var(--primary-blue); color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; }
+        .logo-container { display: flex; align-items: center; gap: 15px; }
+        .logo-img { width: 80px; height: 50px; background: white; border-radius: 5px; border: 2px solid var(--accent-yellow); padding: 2px; }
+        .system-title { font-size: 1.5rem; font-weight: bold; }
+        .system-title span { color: var(--accent-yellow); }
+        .taskbar { background-color: #002266; display: flex; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .taskbar-nav { display: flex; list-style: none; width: 100%; }
+        .taskbar-item { flex: 1; text-align: center; }
+        .taskbar-link { display: flex; align-items: center; justify-content: center; padding: 15px 20px; color: rgba(255,255,255,0.9); text-decoration: none; font-weight: 500; border-bottom: 3px solid transparent; }
+        .taskbar-link:hover { background: rgba(255,255,255,0.1); color: white; }
+        .taskbar-link.active { color: var(--accent-yellow); border-bottom-color: var(--accent-yellow); background: rgba(255,204,0,0.1); }
+        main { padding: 40px; max-width: 1400px; margin: 0 auto; }
+        .container { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-top: 5px solid var(--accent-yellow); }
+        .alert { padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        .alert-success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; }
+        .alert-error { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; }
+        .alert-warning { background: #fff3cd; border: 1px solid #ffeeba; color: #856404; }
+        .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-weight: bold; text-decoration: none; display: inline-block; }
+        .btn-primary { background: var(--primary-blue); color: white; }
+        .btn-success { background: var(--success-green); color: white; }
+        .btn-danger { background: var(--error-red); color: white; }
+        .btn-warning { background: var(--warning-orange); color: white; }
+        .btn-secondary { background: #666; color: white; }
+        .btn-sm { padding: 4px 10px; font-size: 0.75rem; }
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px; }
+        .stat-card { background: var(--light-gray); padding: 20px; border-radius: 8px; text-align: center; }
+        .stat-value { font-size: 2rem; font-weight: bold; color: var(--primary-blue); }
+        .stat-label { color: #666; margin-top: 5px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { background: var(--primary-blue); color: white; padding: 10px; text-align: left; }
+        td { padding: 10px; border-bottom: 1px solid var(--border-color); }
+        .badge { padding: 3px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: bold; display: inline-block; }
+        .badge-submitted { background: #2196F3; color: white; }
+        .badge-finance_review { background: #9C27B0; color: white; }
+        .badge-payment_processing { background: #FF5722; color: white; }
+        .badge-paid { background: var(--success-green); color: white; }
+        .badge-rejected { background: var(--error-red); color: white; }
+        h2 { color: var(--primary-blue); margin-bottom: 20px; border-bottom: 2px solid var(--light-gray); padding-bottom: 10px; }
+        h3 { margin: 20px 0 10px 0; color: var(--primary-blue); }
+        .mt-20 { margin-top: 20px; }
+    </style>
+</head>
+<body>
+    
+            @if(session('success'))
+                <div class="alert alert-success">{{ session('success') }}</div>
+            @endif
+            @if(session('error'))
+                <div class="alert alert-error">{{ session('error') }}</div>
+            @endif
+            @if(session('warning'))
+                <div class="alert alert-warning">{{ session('warning') }}</div>
+            @endif
+
+            <h2>Invoice Management</h2>
+
+            <!-- Statistics -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value">{{ $stats['pending'] }}</div>
+                    <div class="stat-label">Pending</div>
+                </div>
+                <div class="stat-card" style="background: #E8EAF6;">
+                    <div class="stat-value">{{ $stats['finance_review'] }}</div>
+                    <div class="stat-label">Finance Review</div>
+                </div>
+                <div class="stat-card" style="background: #FFF3E0;">
+                    <div class="stat-value">{{ $stats['payment_processing'] }}</div>
+                    <div class="stat-label">Payment Processing</div>
+                </div>
+                <div class="stat-card" style="background: #E8F5E9;">
+                    <div class="stat-value">{{ $stats['paid'] }}</div>
+                    <div class="stat-label">Paid</div>
+                </div>
+            </div>
+
+            <!-- Search Bar -->
+<div class="search-container">
+    <form method="GET" action="{{ route('officer.finance.pending-invoices') }}" class="flex" style="gap: 10px;">
+        <input type="text" name="search" class="form-control" style="flex: 1; min-width: 250px;" 
+               placeholder="🔍 Search by Invoice No, DO Number, Supplier..." 
+               value="{{ request('search') }}">
+        <button type="submit" class="btn btn-primary">Search</button>
+        @if(request('search'))
+            <a href="{{ route('officer.finance.pending-invoices') }}" class="btn btn-secondary">Clear</a>
+        @endif
+    </form>
+</div>
+
+<!-- Show search results info -->
+@if(request('search'))
+    <p style="margin: 10px 0; color: #666;">
+        Showing results for: <strong>"{{ request('search') }}"</strong>
+    </p>
+@endif
+
+            <!-- Pending Invoices -->
+            <h3>📋 Pending Invoices</h3>
+            @if($pendingInvoices->count() > 0)
+            <table>
+                <thead>
+                    <tr>
+                        <th>Invoice No</th>
+                        <th>DO Ref</th>
+                        <th>Supplier</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($pendingInvoices as $inv)
+                    <tr>
+                        <td>{{ $inv->Invoice_Num }}</td>
+                        <td>{{ $inv->deliveryOrder->DO_Number ?? 'N/A' }}</td>
+                        <td>{{ $inv->deliveryOrder->supplier->Supplier_Name ?? 'N/A' }}</td>
+                        <td>RM {{ number_format($inv->Total, 2) }}</td>
+                        <td><span class="badge badge-submitted">PENDING</span></td>
+                        <td>
+                            <a href="{{ route('officer.finance.review', $inv->Invoice_ID) }}" class="btn btn-primary btn-sm">Review</a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            @else
+            <p>✅ No pending invoices.</p>
+            @endif
+
+            <!-- Finance Review -->
+            <h3 class="mt-20">⏳ Finance Review</h3>
+            @if($financeReviewInvoices->count() > 0)
+            <table>
+                <thead>
+                    <tr>
+                        <th>Invoice No</th>
+                        <th>DO Ref</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($financeReviewInvoices as $inv)
+                    <tr>
+                        <td>{{ $inv->Invoice_Num }}</td>
+                        <td>{{ $inv->deliveryOrder->DO_Number ?? 'N/A' }}</td>
+                        <td>RM {{ number_format($inv->Total, 2) }}</td>
+                        <td><span class="badge badge-finance_review">FINANCE REVIEW</span></td>
+                        <td>
+                            <a href="{{ route('officer.finance.review', $inv->Invoice_ID) }}" class="btn btn-primary btn-sm">Review</a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            @else
+            <p>No invoices in finance review.</p>
+            @endif
+
+            <!-- Payment Processing -->
+            <h3 class="mt-20">💳 Payment Processing</h3>
+            @if($paymentProcessingInvoices->count() > 0)
+            <table>
+                <thead>
+                    <tr>
+                        <th>Invoice No</th>
+                        <th>DO Ref</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($paymentProcessingInvoices as $inv)
+                    <tr>
+                        <td>{{ $inv->Invoice_Num }}</td>
+                        <td>{{ $inv->deliveryOrder->DO_Number ?? 'N/A' }}</td>
+                        <td>RM {{ number_format($inv->Total, 2) }}</td>
+                        <td><span class="badge badge-payment_processing">PAYMENT PROCESSING</span></td>
+                        <td>
+                            <a href="{{ route('officer.finance.review', $inv->Invoice_ID) }}" class="btn btn-primary btn-sm">Review</a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            @else
+            <p>No invoices in payment processing.</p>
+            @endif
+
+            
+       
+</body>
+</html>
+
+
+@endsection

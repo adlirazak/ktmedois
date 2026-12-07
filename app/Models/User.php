@@ -67,4 +67,16 @@ class User extends Authenticatable
     {
         $this->attributes['Password_Hash'] = $value;
     }
+
+        // ========== ADD THIS RELATIONSHIP ==========
+    public function staff()
+    {
+        return $this->hasOne(Staff::class, 'User_ID', 'User_ID');
+    }
+
+    // ========== ADD THIS RELATIONSHIP ==========
+    public function supplier()
+    {
+        return $this->hasOne(Supplier::class, 'User_ID', 'User_ID');
+    }
 }

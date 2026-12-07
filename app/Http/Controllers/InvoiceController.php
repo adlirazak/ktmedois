@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\ItemDetail;
 use App\Models\AuditLog;
 use App\Models\DeliveryOrder;
+use App\Models\Supplier;
 use Carbon\Carbon;
 use Smalot\PdfParser\Parser as PdfParser;
 
@@ -17,43 +18,57 @@ class InvoiceController extends Controller
 {
     // 1. Main Invoice List Page
     public function index()
-    {
-        // 1. Grab all DO_IDs that already have an invoice attached
-        $claimedDoIds = Invoice::pluck('DO_ID')->toArray();
-
-        // 2. Fetch ALL approved DOs
-        $deliveryOrders = DeliveryOrder::select(
-                'delivery_order.*',
-                'customers.Cust_Name',
-                'staff.Staff_Name'
-            )
-            ->leftJoin('customers', 'delivery_order.Cust_ID', '=', 'customers.Cust_ID')
-            ->leftJoin('staff',     'delivery_order.Staff_ID', '=', 'staff.Staff_ID')
-            ->where('delivery_order.Status', 'Approved') 
-            ->orderBy('delivery_order.Created_Date', 'desc')
-            ->get();
-
-        // Fetch all invoices with DO number
-        $invoices = Invoice::select(
-                'invoice.*',
-                'delivery_order.DO_Number as do_number'
-            )
-            ->leftJoin('delivery_order', 'invoice.DO_ID', '=', 'delivery_order.DO_ID')
-            ->orderBy('invoice.Created_At', 'desc')
-            ->get();
-
-        // Summary stats
-        $stats = [
-            'total'    => $invoices->count(),
-            'paid'     => $invoices->where('Status', 'Approved')->sum('Total'),
-            'pending'  => $invoices->whereIn('Status', ['Submitted', 'Pending'])->sum('Total'),
-            'rejected' => $invoices->where('Status', 'Rejected')->count(),
-        ];
-
-        $this->auditLog('VIEW', 'Invoice', 'Accessed Invoice Management page');
-
-        return view('claiminvoice.ApprovedDOList', compact('deliveryOrders', 'invoices', 'stats', 'claimedDoIds'));
+{
+    $user = auth()->user();
+    $supplier = Supplier::where('User_ID', $user->User_ID)->first();
+    
+    if (!$supplier) {
+        return view('claiminvoice.ApprovedDOList', [
+            'approvedDOs' => 0,
+            'withProof' => 0,
+            'pendingClaims' => 0,
+            'approvedClaims' => 0,
+            'deliveryOrders' => collect()
+        ]);
     }
+    
+    // Get ONLY APPROVED delivery orders for this supplier
+    $deliveryOrders = DeliveryOrder::where('Supplier_ID', $supplier->Supplier_ID)
+        ->where('Status', 'approved')  // <-- ONLY APPROVED
+        ->with(['customer', 'invoice'])
+        ->get();
+    
+    // Calculate statistics
+    $approvedDOs = $deliveryOrders->count();
+    $withProof = $deliveryOrders->whereNotNull('Proof_Link')->count();
+    $pendingClaims = $deliveryOrders->filter(function($do) {
+        return $do->invoice && in_array($do->invoice->Status, ['submitted', 'finance_review', 'payment_processing']);
+    })->count();
+    $approvedClaims = $deliveryOrders->filter(function($do) {
+        return $do->invoice && $do->invoice->Status == 'paid';
+    })->count();
+    
+    // Get search parameter
+    $search = request('search');
+    
+    // Filter delivery orders by search
+    if ($search) {
+        $deliveryOrders = $deliveryOrders->filter(function($do) use ($search) {
+            return stripos($do->DO_Number, $search) !== false ||
+                   stripos($do->PO_Number, $search) !== false ||
+                   ($do->customer && stripos($do->customer->Cust_Name, $search) !== false);
+        });
+    }
+    
+    return view('claiminvoice.ApprovedDOList', compact(
+        'deliveryOrders',
+        'approvedDOs',
+        'withProof',
+        'pendingClaims',
+        'approvedClaims',
+        'supplier'
+    ));
+}
 
     // 2. AJAX: Return item_details for a given DO
     public function getDoItems($doId)
@@ -136,7 +151,7 @@ class InvoiceController extends Controller
             'Tax'         => $tax,
             'Credit_Note' => $creditNote,
             'Total'       => $total,
-            'Status'      => 'Submitted',
+            'Status'      => 'submitted',
             'Reason'      => $discountReason,
             'Created_At'  => Carbon::now()
         ]);
@@ -476,10 +491,10 @@ class InvoiceController extends Controller
     {
         try {
             AuditLog::create([
-                'User_ID'         => Auth::id() ?? 1, 
+                'User_ID'         => Auth::user() ?? User_ID,
                 'Action'          => strtoupper($action),
                 'Affected_Record' => "[{$module}] {$description}",
-                'Timestamp'       => Carbon::now(),
+                'Timestamp'       => Carbon::now('Asia/Kuala_Lumpur'),
             ]);
         } catch (\Exception $e) {
             Log::warning('Audit log write failed: ' . $e->getMessage());

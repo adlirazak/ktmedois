@@ -17,10 +17,10 @@ Route::get('/vendor/dashboard', function () {
     $totalDO = $supplier ? \App\Models\DeliveryOrder::where('Supplier_ID', $supplier->Supplier_ID)->count() : 0;
 
     $pendingDO = $supplier ? \App\Models\DeliveryOrder::where('Supplier_ID', $supplier->Supplier_ID)
-        ->where('Status', 'Pending')->count() : 0;
+        ->where('Status', 'submitted')->count() : 0;
 
     $totalInvoice = $supplier ? \App\Models\Invoice::whereHas('deliveryOrder', function($q) use ($supplier) {
-    $q->where('Supplier_ID', $supplier->Supplier_ID);
+        $q->where('Supplier_ID', $supplier->Supplier_ID);
     })->count() : 0;
 
     $doStatuses = $supplier ? \App\Models\DeliveryOrder::where('Supplier_ID', $supplier->Supplier_ID)
@@ -28,14 +28,26 @@ Route::get('/vendor/dashboard', function () {
         ->groupBy('Status')
         ->pluck('count', 'Status') : collect();
 
-    return view('usermanagement.vendor.Vendor_DashboardView', compact(
+    return view('vendor.dashboard', compact(
         'supplier', 'totalDO', 'pendingDO', 'totalInvoice', 'doStatuses'
     ));
 })->middleware(['auth'])->name('vendor.dashboard');
 
-// Default dashboard redirect
+
+
+// Default dashboard redirect based on role
 Route::get('/dashboard', function () {
-    return redirect()->route('vendor.dashboard');
+    $user = auth()->user();
+    
+    if ($user->Role === 'admin') {
+        return redirect()->route('officer.admin.dashboard');
+    } elseif ($user->Role === 'staff') {
+        return redirect()->route('officer.staff.my-reviews');
+    } elseif ($user->Role === 'finance') {
+        return redirect()->route('officer.finance.pending-invoices');
+    } else {
+        return redirect()->route('vendor.dashboard');
+    }
 })->middleware(['auth'])->name('dashboard');
 
 // Profile Routes
@@ -47,8 +59,8 @@ Route::middleware('auth')->group(function () {
 
 // Invoice Routes
 Route::post('/invoice/extract-data', [InvoiceController::class, 'extractData']);
-Route::get('/invoice', [InvoiceController::class, 'index']);
-Route::get('/invoice/create/{doId}', [InvoiceController::class, 'create']);
+Route::get('/invoice', [InvoiceController::class, 'index'])->name('invoice.index');
+Route::get('/invoice/create/{doId}', [InvoiceController::class, 'create'])->name('invoice.create');
 Route::post('/invoice/store', [InvoiceController::class, 'store']);
 Route::post('/audit/log', [InvoiceController::class, 'clientAuditLog']);
 Route::get('/invoice/do-items/{doId}', [InvoiceController::class, 'getDoItems']);
@@ -63,3 +75,48 @@ Route::get('/delivery/file/{id}/{type}', [DeliveryOrderController::class, 'showF
 Route::post('/delivery/check-po', [DeliveryOrderController::class, 'checkPoNumber'])->name('delivery.checkPo');
 
 require __DIR__ . '/auth.php';
+
+// ============================================
+// MODULE 4: INTERNAL REVIEW & APPROVAL WORKFLOW
+// ============================================
+
+use App\Http\Controllers\Officer\AdminDashboardController;
+use App\Http\Controllers\Officer\DeliveryOrderReviewController;
+use App\Http\Controllers\Officer\InvoiceReviewController;
+use App\Http\Controllers\Officer\AuditController;
+
+Route::middleware(['auth', 'officer'])->prefix('officer')->name('officer.')->group(function () {
+
+    // ==================== ADMIN ROUTES ====================
+    Route::prefix('admin')->name('admin.')->group(function () {
+        Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::post('/do/{doId}/assign', [AdminDashboardController::class, 'assign'])->name('assign');
+    });
+
+    // ==================== STAFF ROUTES ====================
+    Route::prefix('staff')->name('staff.')->group(function () {
+        Route::get('/my-reviews', [DeliveryOrderReviewController::class, 'myReviews'])->name('my-reviews');
+        Route::get('/do/{doId}/review', [DeliveryOrderReviewController::class, 'review'])->name('review');
+        Route::post('/do/{doId}/approve', [DeliveryOrderReviewController::class, 'approve'])->name('approve');
+        Route::post('/do/{doId}/reject', [DeliveryOrderReviewController::class, 'reject'])->name('reject');
+        Route::post('/do/{doId}/forward-finance', [DeliveryOrderReviewController::class, 'forwardToFinance'])->name('forward-finance');
+    });
+
+    // ==================== FINANCE ROUTES ====================
+    Route::prefix('finance')->name('finance.')->group(function () {
+        Route::get('/pending-invoices', [InvoiceReviewController::class, 'pendingInvoices'])->name('pending-invoices');
+        Route::get('/invoice/{invoiceId}/review', [InvoiceReviewController::class, 'review'])->name('review');
+        Route::post('/invoice/{invoiceId}/forward-finance', [InvoiceReviewController::class, 'forwardToFinance'])->name('forward-finance');
+        Route::post('/invoice/{invoiceId}/process-payment', [InvoiceReviewController::class, 'processPayment'])->name('process-payment');
+        Route::post('/invoice/{invoiceId}/mark-paid', [InvoiceReviewController::class, 'markAsPaid'])->name('mark-paid');
+        Route::post('/invoice/{invoiceId}/reject', [InvoiceReviewController::class, 'reject'])->name('reject');
+    });
+
+    // ==================== AUDIT ROUTES ====================
+    Route::prefix('audit')->name('audit.')->group(function () {
+    Route::get('/', [AuditController::class, 'index'])->name('index');
+    Route::get('/export-csv', [AuditController::class, 'exportCsv'])->name('export-csv');
+    Route::get('/export-pdf', [AuditController::class, 'exportPdf'])->name('export-pdf');
+});
+
+});
